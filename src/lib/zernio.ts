@@ -80,6 +80,72 @@ export interface ZernioComment {
   createdAt: string;
 }
 
+// ─── Webhook types ──────────────────────────────────────────────────────
+
+export interface ZernioWebhook {
+  _id: string;
+  name: string;
+  url: string;
+  secret?: string;
+  events: string[];
+  isActive: boolean;
+  lastFiredAt?: string;
+  failureCount: number;
+  customHeaders?: Record<string, string>;
+}
+
+export interface ZernioWebhookPayload {
+  event: string;
+  eventId: string;
+  createdAt: string;
+  [key: string]: unknown;
+}
+
+export interface WebhookPayloadMessageReceived extends ZernioWebhookPayload {
+  event: "message.received";
+  conversation: {
+    _id: string;
+    platform: string;
+    accountId: string;
+    participantName?: string;
+    participantUsername?: string;
+    participantId?: string;
+  };
+  message: {
+    _id: string;
+    text: string;
+    direction: "inbound" | "outbound";
+    createdAt: string;
+    senderName?: string;
+  };
+}
+
+export interface WebhookPayloadCommentReceived extends ZernioWebhookPayload {
+  event: "comment.received";
+  comment: {
+    _id: string;
+    postId: string;
+    platform: string;
+    text: string;
+    authorName?: string;
+    authorUsername?: string;
+    createdAt: string;
+  };
+}
+
+export interface WebhookPayloadConversationStarted extends ZernioWebhookPayload {
+  event: "conversation.started";
+  conversation: {
+    _id: string;
+    platform: string;
+    accountId: string;
+    participantName?: string;
+    participantUsername?: string;
+    participantId?: string;
+    contactId?: string;
+  };
+}
+
 export class ZernioError extends Error {
   status: number;
   body: unknown;
@@ -171,11 +237,18 @@ export class ZernioClient {
   async getConnectUrl(
     platform: ZernioPlatform,
     profileId: string,
+    redirectUrl?: string,
   ): Promise<string> {
+    let qs = `profileId=${encodeURIComponent(profileId)}`;
+    if (redirectUrl) qs += `&redirect_url=${encodeURIComponent(redirectUrl)}`;
     const data = await this.request<{ authUrl?: string; auth_url?: string }>(
-      `/connect/${platform}?profileId=${encodeURIComponent(profileId)}`,
+      `/connect/${platform}?${qs}`,
     );
     return (data.authUrl || data.auth_url) as string;
+  }
+
+  async disconnectAccount(accountId: string): Promise<void> {
+    await this.request(`/accounts/${accountId}`, { method: "DELETE" });
   }
 
   // --- Posts ---
@@ -277,4 +350,77 @@ export class ZernioClient {
       body: JSON.stringify({ scheduledAt }),
     });
   }
+
+  // ─── Webhooks ─────────────────────────────────────────────────────────
+
+  async createWebhook(input: {
+    name: string;
+    url: string;
+    events: string[];
+    secret?: string;
+    isActive?: boolean;
+  }): Promise<{ webhook: ZernioWebhook }> {
+    return this.request("/webhooks/settings", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listWebhooks(): Promise<ZernioWebhook[]> {
+    const data = await this.request<{ webhooks: ZernioWebhook[] }>(
+      "/webhooks/settings",
+    );
+    return data.webhooks ?? [];
+  }
+
+  async updateWebhook(
+    id: string,
+    input: {
+      name?: string;
+      url?: string;
+      events?: string[];
+      secret?: string;
+      isActive?: boolean;
+    },
+  ): Promise<{ webhook: ZernioWebhook }> {
+    return this.request(`/webhooks/settings`, {
+      method: "PUT",
+      body: JSON.stringify({ _id: id, ...input }),
+    });
+  }
+
+  async deleteWebhook(id: string): Promise<void> {
+    await this.request(`/webhooks/settings`, {
+      method: "DELETE",
+      body: JSON.stringify({ _id: id }),
+    });
+  }
+
+  async testWebhook(webhookId: string): Promise<void> {
+    await this.request("/webhooks/test", {
+      method: "POST",
+      body: JSON.stringify({ webhookId }),
+    });
+  }
+}
+
+/**
+ * Verify an `X-Zernio-Signature` header value against a raw request body.
+ * Returns true when the HMAC-SHA256 digest (lowercase hex) matches.
+ */
+export function verifyZernioSignature(
+  rawBody: string,
+  secret: string,
+  signatureHeader: string | null,
+): boolean {
+  if (!signatureHeader) return false;
+  const encoder = new TextEncoder();
+  const keyBytes = encoder.encode(secret);
+  const msgBytes = encoder.encode(rawBody);
+
+  // Node.js 16+ / Edge / Web crypto all support SubtleCrypto.
+  // We use the synchronous Node.js API here because this runs on the server.
+  const { createHmac } = require("node:crypto") as typeof import("node:crypto");
+  const expected = createHmac("sha256", keyBytes).update(msgBytes).digest("hex");
+  return expected === signatureHeader;
 }

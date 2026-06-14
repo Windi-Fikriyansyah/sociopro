@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { MAX_ACCOUNTS_PER_KEY } from "@/lib/platforms";
 import { formatDate } from "@/lib/utils";
 import { KeyRound, Plus } from "lucide-react";
-import { DeleteApiKeyBtn, ToggleApiKeyBtn, AddApiKeyForm } from "./api-keys-client";
+import { DeleteApiKeyBtn, ToggleApiKeyBtn, AddApiKeyForm, TestConnectionBtn, CopyWebhookUrl } from "./api-keys-client";
 
 export default async function ApiKeysPage() {
   const keys = await getApiKeys();
@@ -54,8 +54,15 @@ export default async function ApiKeysPage() {
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground font-mono">{k.key_preview}</p>
                     <p className="text-xs text-muted-foreground">Ditambahkan {formatDate(k.created_at)}</p>
+                    {k.webhook_id && (
+                      <div className="mt-1 flex items-center gap-1">
+                        <span className="text-[10px] text-green-500 font-semibold">Webhook:</span>
+                        <CopyWebhookUrl id={k.id} />
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 ml-4">
+                    <TestConnectionBtn id={k.id} />
                     <ToggleApiKeyBtn id={k.id} current={k.status} />
                     <DeleteApiKeyBtn id={k.id} label={k.label} hasAccounts={connected > 0} />
                   </div>

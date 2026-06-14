@@ -14,18 +14,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PLATFORMS } from "@/lib/platforms";
-import { Plus, Unlink, ExternalLink } from "lucide-react";
+import { Unlink } from "lucide-react";
 
 export function ConnectAccountForm({
   apiKeys,
 }: {
   apiKeys: { id: string; label: string; slots: string }[];
 }) {
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<"form" | "redirect">("form");
-  const [redirectUrl, setRedirectUrl] = useState("");
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -33,89 +30,59 @@ export function ConnectAccountForm({
     setError("");
 
     const data = new FormData(e.currentTarget);
-    const apiKeyId = String(data.get("apiKeyId") || "");
+    const selectedKeyId = String(data.get("apiKeyId") || "");
     const platform = String(data.get("platform") || "");
 
-    if (!apiKeyId || !platform) {
+    if (!selectedKeyId || !platform) {
       setError("Pilih API Key dan platform.");
       setPending(false);
       return;
     }
 
     try {
-      const result = await connectAccount(apiKeyId, platform);
-      if (result.redirectUrl) {
-        setRedirectUrl(result.redirectUrl);
-        setStep("redirect");
-      }
+      const authUrl = await connectAccount(selectedKeyId, platform);
+      // Redirect user to zernio OAuth — after auth, zernio redirects back to our callback
+      window.location.href = authUrl;
     } catch (err: any) {
       setError(err.message || "Gagal menghubungkan akun.");
-    } finally {
       setPending(false);
     }
   }
 
+  const hasAvailableKeys = apiKeys.length > 0 && apiKeys.some(k => k.slots !== "2/2");
+
   return (
-    <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setStep("form"); }}>
-      <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Hubungkan Akun</Button>
-      <DialogContent onClose={() => setOpen(false)}>
-        {step === "redirect" ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Autentikasi OAuth</DialogTitle>
-              <DialogDescription>
-                Buka tautan berikut untuk mengizinkan akses akun sosial media Anda melalui zernio.com.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="rounded-lg border bg-muted p-4 break-all text-sm">
-              {redirectUrl}
-            </div>
-            <DialogFooter>
-              <a href={redirectUrl} target="_blank" rel="noopener noreferrer">
-                <Button><ExternalLink className="h-4 w-4" /> Buka Tautan</Button>
-              </a>
-              <Button variant="outline" onClick={() => { setStep("form"); setOpen(false); }}>Tutup</Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>Hubungkan Akun Sosial Media</DialogTitle>
-              <DialogDescription>
-                Pilih API Key yang akan digunakan dan platform tujuan.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="apiKeyId">API Key</Label>
-                <Select name="apiKeyId" required>
-                  <option value="">Pilih API Key…</option>
-                  {apiKeys.map((k) => (
-                    <option key={k.id} value={k.id}>{k.label} ({k.slots})</option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="platform">Platform</Label>
-                <Select name="platform" required>
-                  <option value="">Pilih platform…</option>
-                  {PLATFORMS.filter((p) => p.phase === 1).map((p) => (
-                    <option key={p.id} value={p.id}>{p.label}</option>
-                  ))}
-                </Select>
-              </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
-                <Button type="submit" disabled={pending}>
-                  {pending ? "Memproses…" : "Lanjutkan OAuth"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+    <div>
+      <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="apiKeyId" className="text-xs">API Key</Label>
+          <Select name="apiKeyId" id="apiKeyId" required className="min-w-[160px]">
+            <option value="">Pilih API Key…</option>
+            {apiKeys.map((k) => {
+              const full = k.slots === "2/2";
+              return (
+                <option key={k.id} value={k.id} disabled={full}>
+                  {k.label} ({k.slots}){full ? " — Penuh" : ""}
+                </option>
+              );
+            })}
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="platform" className="text-xs">Platform</Label>
+          <Select name="platform" id="platform" required className="min-w-[140px]">
+            <option value="">Pilih…</option>
+            {PLATFORMS.filter((p) => p.phase === 1).map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </Select>
+        </div>
+        <Button type="submit" disabled={pending || !hasAvailableKeys}>
+          {pending ? "Mengarahkan…" : "Hubungkan"}
+        </Button>
+      </form>
+      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+    </div>
   );
 }
 
@@ -134,24 +101,26 @@ export function DisconnectBtn({ id, platform }: { id: string; platform: string }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <div className="inline-flex">
       <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setOpen(true)}>
         <Unlink className="h-4 w-4" />
       </Button>
-      <DialogContent onClose={() => setOpen(false)}>
-        <DialogHeader>
-          <DialogTitle>Putuskan Koneksi</DialogTitle>
-          <DialogDescription>
-            Yakin ingin memutuskan koneksi akun {platform}? Posting dan AI reply tidak akan berfungsi untuk akun ini.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
-          <Button variant="destructive" onClick={handleDisconnect} disabled={pending}>
-            {pending ? "Memproses…" : "Putuskan"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Putuskan Koneksi</DialogTitle>
+            <DialogDescription>
+              Yakin ingin memutuskan koneksi akun {platform}? Posting dan AI reply tidak akan berfungsi untuk akun ini.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
+            <Button variant="destructive" onClick={handleDisconnect} disabled={pending}>
+              {pending ? "Memproses…" : "Putuskan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

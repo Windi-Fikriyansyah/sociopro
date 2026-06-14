@@ -42,53 +42,48 @@ export function BroadcastForm({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <div>
       <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Broadcast Baru</Button>
-      <DialogContent onClose={() => setOpen(false)}>
-        <DialogHeader>
-          <DialogTitle>Buat Broadcast WhatsApp</DialogTitle>
-          <DialogDescription>
-            Pesan akan dikirim ke segmen kontak yang dipilih.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Nama Kampanye</Label>
-            <Input id="name" name="name" required placeholder="Promo Akhir Tahun" />
-          </div>
-          {accounts.length > 0 && (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Buat Broadcast WhatsApp</DialogTitle>
+            <DialogDescription>
+              Pesan akan dikirim ke segmen kontak yang dipilih.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="accountId">Akun WhatsApp</Label>
-              <Select name="accountId">
-                <option value="">Pilih akun…</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>{a.display_name || a.username || a.id}</option>
-                ))}
-              </Select>
+              <Label htmlFor="name">Nama Kampanye</Label>
+              <Input id="name" name="name" required placeholder="Promo Akhir Tahun" />
             </div>
-          )}
-          <div className="space-y-2">
-            <Label htmlFor="message">Pesan</Label>
-            <Textarea id="message" name="message" rows={4} required
-              placeholder="Halo {{nama}}, ada promo spesial untuk Anda!" />
-            <p className="text-xs text-muted-foreground">
-              Gunakan {"{{nama}}"}, {"{{kota}}"}, {"{{produk}}"} untuk personalisasi.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="tags">Segmen (tag)</Label>
-            <Input id="tags" name="tags" placeholder="vip, pelanggan-aktif (pisahkan dengan koma)" />
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Menyimpan…" : "Simpan Draft"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            {accounts.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="accountId">Akun WhatsApp</Label>
+                <Select name="accountId">
+                  <option value="">Pilih akun…</option>
+                  {accounts.filter((a: any) => a.platform === "whatsapp").map((a: any) => (
+                    <option key={a.id} value={a.id}>{a.display_name || a.username || "WhatsApp"}</option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="message">Pesan</Label>
+              <Textarea id="message" name="message" rows={5} required
+                placeholder="Tulis pesan broadcast..." />
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? "Mengirim…" : "Kirim Broadcast"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

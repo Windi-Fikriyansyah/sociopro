@@ -8,8 +8,19 @@ import { formatDate } from "@/lib/utils";
 import { ConnectAccountForm, DisconnectBtn } from "./accounts-client";
 import { Share2 } from "lucide-react";
 
-export default async function AccountsPage() {
+const MESSAGES: Record<string, string> = {
+  ok: "Akun sosial media berhasil dihubungkan!",
+  quota_full: "Gagal: API Key sudah penuh (maksimal 2 akun).",
+  duplicate: "Akun ini sudah terhubung sebelumnya.",
+  key_not_found: "API Key tidak ditemukan.",
+  save_failed: "Gagal menyimpan akun. Coba lagi.",
+  server_error: "Terjadi kesalahan server. Coba lagi.",
+};
+
+export default async function AccountsPage(props: { searchParams?: Promise<Record<string, string>> }) {
   const [accounts, apiKeys] = await Promise.all([getSocialAccounts(), getApiKeys()]);
+  const searchParams = await props.searchParams;
+  const msg = searchParams?.error ? MESSAGES[searchParams.error] : searchParams?.connected === "ok" ? MESSAGES.ok : null;
 
   const activeKeys = apiKeys.filter((k: any) => k.status === "active");
   const availableSlots: { id: string; label: string; slots: string }[] = [];
@@ -32,6 +43,12 @@ export default async function AccountsPage() {
           <ConnectAccountForm apiKeys={availableSlots} />
         }
       />
+
+      {msg && (
+        <div className={`mb-4 rounded-lg border px-4 py-3 text-sm ${msg === MESSAGES.ok ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-800"}`}>
+          {msg}
+        </div>
+      )}
 
       {accounts.length === 0 ? (
         <Card>
